@@ -21,7 +21,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from .config import settings
-from .db import upsert_activity, upsert_metric
+from .db import close_pool, upsert_activity, upsert_metric
 from .garmin import build_api_client
 from .shape import DAILY_METRICS
 
@@ -67,9 +67,10 @@ def sync_daily_metrics(api: Any, start: date, end: date) -> None:
         day += timedelta(days=1)
 
 
-def sync_activities(api: Any, days: int) -> None:
+def sync_activities(api: Any, limit: int) -> None:
+    # garmy's ActivitiesAccessor paginates by count (limit/start), not by date.
     try:
-        activities = api.metrics["activities"].list(days=days)
+        activities = api.metrics["activities"].list(limit=limit)
     except Exception as e:
         log.warning("activities fetch failed: %s", e)
         return
@@ -81,13 +82,13 @@ def sync_activities(api: Any, days: int) -> None:
             upsert_activity(
                 activity_id=data.get("activity_id"),
                 start_time=_normalize_start(data.get("start_time_gmt")),
-                activity_type=at.get("typeKey") if isinstance(at, dict) else None,
+                activity_type=at.get("type_key") if isinstance(at, dict) else None,
                 data=data,
             )
             count += 1
         except Exception as e:
             log.error("activity upsert failed (%s): %s", getattr(a, "activity_id", "?"), e)
-    log.info("synced %d activities (last %d days)", count, days)
+    log.info("synced %d activities (limit %d)", count, limit)
 
 
 def main() -> int:
@@ -97,6 +98,10 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Sync Garmin data into Supabase.")
     ap.add_argument("--days", type=int, default=3, help="incremental days back to refresh")
     ap.add_argument("--backfill", type=int, default=0, help="one-time: days back to fetch")
+    ap.add_argument(
+        "--activity-limit", type=int, default=0,
+        help="max recent activities to sync (default: 20 incremental, 200 on backfill)",
+    )
     args = ap.parse_args()
 
     if not settings.supabase_db_url:
@@ -112,8 +117,12 @@ def main() -> int:
     log.info("Building Garmin client ...")
     api = build_api_client()
     log.info("Syncing %s .. %s (%d days)", start, end, span)
-    sync_daily_metrics(api, start, end)
-    sync_activities(api, days=span)
+    try:
+        sync_daily_metrics(api, start, end)
+        activity_limit = args.activity_limit or (200 if args.backfill else 20)
+        sync_activities(api, limit=activity_limit)
+    finally:
+        close_pool()
     log.info("Sync complete.")
     return 0
 

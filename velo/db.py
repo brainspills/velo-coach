@@ -28,10 +28,25 @@ def get_pool() -> ConnectionPool:
             conninfo=settings.supabase_db_url,
             min_size=1,
             max_size=5,
-            kwargs={"row_factory": dict_row, "autocommit": True},
+            kwargs={
+                "row_factory": dict_row,
+                "autocommit": True,
+                # Supabase's 6543 pooler runs PgBouncer in transaction mode, which
+                # is incompatible with psycopg3's server-side prepared statements
+                # ("prepared statement already exists"). Disable them.
+                "prepare_threshold": None,
+            },
             open=True,
         )
     return _pool
+
+
+def close_pool() -> None:
+    """Close the pool and its background threads (call on process shutdown)."""
+    global _pool
+    if _pool is not None:
+        _pool.close()
+        _pool = None
 
 
 @contextmanager

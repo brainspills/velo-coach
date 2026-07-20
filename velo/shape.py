@@ -223,7 +223,7 @@ def activity_summary(data: dict) -> dict:
     return {
         "activity_id": data.get("activity_id"),
         "name": data.get("activity_name"),
-        "type": at.get("typeKey") if isinstance(at, dict) else None,
+        "type": at.get("type_key") if isinstance(at, dict) else None,
         "start_local": data.get("start_time_local"),
         "duration_min": round(dur / 60, 1) if dur else None,
         "avg_hr": data.get("average_hr"),

@@ -10,6 +10,7 @@ Design notes for GPT Actions compatibility:
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from datetime import date, datetime, timedelta
 from typing import Any, Optional
 
@@ -19,6 +20,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from . import __version__
 from .config import settings
 from .db import (
+    close_pool,
     fetch_activities,
     fetch_metric_day,
     fetch_metric_range,
@@ -33,6 +35,13 @@ from .shape import (
 
 MAX_RANGE_DAYS = 31
 
+
+@asynccontextmanager
+async def lifespan(app: "FastAPI"):
+    yield
+    close_pool()
+
+
 app = FastAPI(
     title="velo-coach",
     version=__version__,
@@ -40,6 +49,7 @@ app = FastAPI(
     "stress, steps, body battery, respiration, calories, daily summary, "
     "training readiness, activities).",
     servers=[{"url": settings.public_url}],
+    lifespan=lifespan,
 )
 
 _bearer = HTTPBearer(auto_error=False)
