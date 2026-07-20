@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+build/
+dist/
+
+# Environment / secrets
+.env
+*.env
+!.env.example
+
+# Garmin OAuth tokens (never commit)
+.garmy/
+tokens/
+*.garmy
+garmy_tokens.txt
+*_tokens.txt
+
+# OS
+.DS_Store

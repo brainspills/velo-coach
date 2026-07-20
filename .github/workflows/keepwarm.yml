@@ -1,0 +1,23 @@
+name: keep-warm
+
+# Pings Render's /health so the free web service doesn't cold-start (Render
+# spins down after ~15 min idle, which can blow ChatGPT's ~45s action timeout).
+# Also keeps the Supabase project from pausing.
+#
+# NOTE ON COST: on a PRIVATE repo, a ~12-min cadence (~3,600 runs/month) will
+# exceed the 2,000 free Actions minutes. For a private repo, prefer a free
+# external pinger (UptimeRobot / cron-job.org) hitting <RENDER_URL>/health and
+# disable this workflow. On a PUBLIC repo, Actions minutes are unlimited.
+#
+# Set a repo *variable* (not secret) named RENDER_URL to your Render base URL.
+on:
+  schedule:
+    - cron: "*/12 * * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /health
+        run: curl -fsS --max-time 60 "${{ vars.RENDER_URL }}/health" || echo "ping failed (service may be cold-starting)"

@@ -1,0 +1,19 @@
+# Render deployment (free web service). The service only READS Supabase and
+# holds the ChatGPT API key — no Garmin credentials live here.
+services:
+  - type: web
+    name: velo-coach
+    runtime: python
+    plan: free
+    buildCommand: pip install .
+    startCommand: uvicorn velo.api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.13"
+      - key: SUPABASE_DB_URL   # set in the Render dashboard (secret)
+        sync: false
+      - key: VELO_API_KEY      # set in the Render dashboard (secret)
+        sync: false
+      - key: PUBLIC_URL        # set to the deployed Render URL, e.g. https://velo-coach.onrender.com
+        sync: false

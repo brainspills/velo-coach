@@ -1,0 +1,43 @@
+name: sync-garmin
+
+# Scheduled Garmin -> Supabase sync. Runs headless: it restores the OAuth
+# tokens minted locally (GARMY_TOKENS secret) and never uses a password.
+on:
+  schedule:
+    - cron: "17 */3 * * *"   # every 3 hours (offset off the top of the hour)
+  workflow_dispatch:
+    inputs:
+      backfill_days:
+        description: "One-time backfill: number of days back to fetch (blank = normal incremental run)"
+        required: false
+        default: ""
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: garmin-sync
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install
+        run: pip install .
+
+      - name: Run sync
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          GARMY_TOKENS: ${{ secrets.GARMY_TOKENS }}      # base64 tar.gz of the token dir (from mint_tokens.py)
+          GARMIN_TOKEN_DIR: ${{ runner.temp }}/garmy      # sync.py restores GARMY_TOKENS here
+          GARMY_MAX_WORKERS: "4"
+          GARMY_RETRIES: "3"
+        run: |
+          if [ -n "${{ github.event.inputs.backfill_days }}" ]; then
+            python -m velo.sync --backfill "${{ github.event.inputs.backfill_days }}"
+          else
+            python -m velo.sync
+          fi
