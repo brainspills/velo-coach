@@ -16,6 +16,7 @@ from typing import Any, Optional
 
 from fastapi import Depends, FastAPI, HTTPException, Path, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import BaseModel, Field
 
 from . import __version__
 from .config import settings
@@ -34,6 +35,64 @@ from .shape import (
 )
 
 MAX_RANGE_DAYS = 31
+
+
+# --------------------------------------------------------------------------- #
+# Response models
+#
+# ChatGPT Actions rejects any response whose JSON Schema is a bare
+# ``{"type": "object"}`` with no ``properties``. Declaring an explicit
+# ``response_model`` on every route gives each 200 response a schema with
+# named properties. The metric payloads themselves are heterogeneous, so the
+# nested containers stay loosely typed (dict / list) while the envelope is
+# fully described.
+# --------------------------------------------------------------------------- #
+class HealthResponse(BaseModel):
+    status: str = Field(description="Always 'ok' when the service is up.")
+    last_sync: Optional[str] = Field(
+        None, description="ISO timestamp of the most recent sync, or null."
+    )
+
+
+class OverviewResponse(BaseModel):
+    date: str = Field(description="Calendar date (YYYY-MM-DD) of the snapshot.")
+    metrics: dict[str, Any] = Field(
+        description="Headline numbers keyed by metric name; value is null when "
+        "no data exists for that metric on this day."
+    )
+
+
+class MetricDayResponse(BaseModel):
+    metric: str = Field(description="Metric name.")
+    date: str = Field(description="Calendar date (YYYY-MM-DD).")
+    data: Optional[dict[str, Any]] = Field(
+        None, description="Metric payload for the day, or null when absent."
+    )
+
+
+class MetricRangeResponse(BaseModel):
+    metric: str = Field(description="Metric name.")
+    start: str = Field(description="Inclusive start date (YYYY-MM-DD).")
+    end: str = Field(description="Inclusive end date (YYYY-MM-DD).")
+    series: list[dict[str, Any]] = Field(
+        description="One object per day, each with a 'date' plus headline fields."
+    )
+
+
+class MetricTrendsResponse(BaseModel):
+    metric: str = Field(description="Metric name.")
+    days: int = Field(description="Number of days summarized.")
+    fields: dict[str, Any] = Field(
+        description="Per-field statistics (min/avg/max/latest/n)."
+    )
+
+
+class ActivitiesResponse(BaseModel):
+    days: int = Field(description="Look-back window in days.")
+    count: int = Field(description="Number of activities returned.")
+    activities: list[dict[str, Any]] = Field(
+        description="Recent activities with duration, heart rate and training load."
+    )
 
 
 @asynccontextmanager
@@ -94,7 +153,12 @@ def _resolve_date(value: Optional[str]) -> str:
 # --------------------------------------------------------------------------- #
 # Health (no auth)
 # --------------------------------------------------------------------------- #
-@app.get("/health", operation_id="health", summary="Liveness + data freshness")
+@app.get(
+    "/health",
+    operation_id="health",
+    summary="Liveness + data freshness",
+    response_model=HealthResponse,
+)
 def health() -> dict:
     """Unauthenticated health check. Reports the most recent sync time if the
     database is reachable."""
@@ -115,6 +179,7 @@ def health() -> dict:
     operation_id="get_daily_overview",
     summary="Whole-day snapshot across all metrics",
     dependencies=[Depends(require_key)],
+    response_model=OverviewResponse,
 )
 def get_overview(
     date: Optional[str] = Query(
@@ -140,6 +205,7 @@ def get_overview(
     operation_id="get_metric_day",
     summary="One metric for one day",
     dependencies=[Depends(require_key)],
+    response_model=MetricDayResponse,
 )
 def get_metric(
     metric: str = Path(description=_METRIC_DESC),
@@ -171,6 +237,7 @@ def get_metric(
     operation_id="get_metric_range",
     summary="One metric over a date range",
     dependencies=[Depends(require_key)],
+    response_model=MetricRangeResponse,
 )
 def get_metric_range(
     metric: str = Path(description=_METRIC_DESC),
@@ -217,6 +284,7 @@ def get_metric_range(
     operation_id="get_metric_trends",
     summary="Statistics for a metric over N days",
     dependencies=[Depends(require_key)],
+    response_model=MetricTrendsResponse,
 )
 def get_trends(
     metric: str = Query(description=_METRIC_DESC),
@@ -262,6 +330,7 @@ def get_trends(
     operation_id="get_activities",
     summary="Recent activities / workouts",
     dependencies=[Depends(require_key)],
+    response_model=ActivitiesResponse,
 )
 def get_activities(
     days: int = Query(30, ge=1, le=365, description="Look back this many days."),
